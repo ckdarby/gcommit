@@ -1,0 +1,85 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13"]
+
+    steps:
+      - name: Check out repository
+        # actions/checkout v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Set up Python
+        # actions/setup-python v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install locked build tooling
+        run: python -m pip install --require-hashes -r requirements-build.txt
+
+      - name: Install package
+        run: python -m pip install --no-build-isolation --no-deps -e .
+
+      - name: Compile sources
+        run: python -m compileall g gcommit tests
+
+      - name: Run unit tests
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python -m unittest discover
+
+      - name: Check executable wrapper
+        run: ./g --version
+
+      - name: Check installed CLI
+        run: |
+          gcommit --version
+          gcommit --help
+          gcommit doctor --help
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out repository
+        # actions/checkout v4
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Set up Python
+        # actions/setup-python v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.13"
+
+      - name: Install locked build tooling
+        run: python -m pip install --require-hashes -r requirements-build.txt
+
+      - name: Build distributions
+        run: |
+          python -m build --no-isolation
+          python -m twine check dist/*
+
+      - name: Verify wheel install
+        run: |
+          python -m venv /tmp/gcommit-wheel
+          /tmp/gcommit-wheel/bin/python -m pip install --no-deps dist/*.whl
+          /tmp/gcommit-wheel/bin/gcommit --version
+          /tmp/gcommit-wheel/bin/gcommit doctor --help

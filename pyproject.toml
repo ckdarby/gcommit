@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools==82.0.1", "wheel==0.47.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gcommit"
+dynamic = ["version"]
+description = "A small Git wrapper that reviews staged changes with local Ollama and prepares commit messages."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "gcommit contributors" }]
+keywords = ["git", "commit", "ollama", "cli"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Version Control :: Git",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://github.com/ckdarby/gcommit"
+Issues = "https://github.com/ckdarby/gcommit/issues"
+Source = "https://github.com/ckdarby/gcommit"
+Changelog = "https://github.com/ckdarby/gcommit/blob/main/CHANGELOG.md"
+
+[project.scripts]
+gcommit = "gcommit.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "gcommit.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["gcommit*"]

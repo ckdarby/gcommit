@@ -1,0 +1,46 @@
+name: Install or first-run help
+description: Use this for pipx, PATH, Ollama, model, or doctor failures.
+title: "Install help: "
+labels: ["install", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Run `gcommit doctor` before opening this issue.
+  - type: textarea
+    id: doctor
+    attributes:
+      label: gcommit doctor output
+      description: Paste the complete output.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "macOS 15.5, Ubuntu 24.04, Windows 11, etc."
+    validations:
+      required: true
+  - type: input
+    id: install_method
+    attributes:
+      label: Install method
+      placeholder: "pipx install gcommit"
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Paste `gcommit --version`, `git --version`, and `ollama --version`.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the exact command you ran and the output.
+    validations:
+      required: true
