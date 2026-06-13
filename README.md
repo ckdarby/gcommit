@@ -47,6 +47,7 @@ gcommit commit --model small
 gcommit commit --model large
 gcommit commit --fast
 gcommit commit --review
+gcommit commit --branch
 ```
 
 Optional short alias:
@@ -56,7 +57,9 @@ alias g=gcommit
 g commit
 ```
 
-`--print` shows the generated subject without committing. `--yes` commits without prompting. `--edit` opens the generated subject in Git's editor.
+`--print` shows the generated subject without committing. `--yes` commits without prompting. `--edit` opens the generated subject in Git's editor. `--branch` creates a new branch named from the generated subject (for example `feat(auth): add login` becomes `feat/add-login`) right before committing.
+
+Subjects follow the Conventional Commits format (`type(scope): description`) and describe the bigger picture of the change rather than a line-by-line account of the diff.
 
 By default, `gcommit commit` runs in `auto` mode: it uses an instant deterministic subject for obvious changes, then falls back to one structured model call. `--review` uses the slower chunked review path for deeper feedback. `--fast` skips the deterministic path and uses one model call.
 

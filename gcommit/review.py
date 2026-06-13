@@ -90,6 +90,7 @@ def generate_fast_feedback(
 ) -> GeneratedMessage:
     validation_note = ""
     last_model_text = ""
+    rejected_message = None
     fallback = fallback_message(snapshot, [])
 
     for _attempt in range(2):
@@ -103,20 +104,24 @@ def generate_fast_feedback(
             temperature=0,
         )
         last_model_text = raw.strip()
-        message, validation_note = validate_final_response(snapshot, raw, last_model_text, fallback)
+        message, validation_note, rejected_candidate = validate_final_response(snapshot, raw, last_model_text, fallback)
         if message is not None:
             return message
+        if rejected_candidate is not None:
+            rejected_message = rejected_candidate
 
     return GeneratedMessage(
         subject=fallback.subject,
         model_text=last_model_text,
         used_fallback=True,
+        fallback_reason=validation_note,
         body=fallback.body,
         summary=fallback.summary,
         risks=fallback.risks,
         test_suggestions=fallback.test_suggestions,
         confidence="low",
         files_covered=snapshot.files,
+        rejected_message=rejected_message,
     )
 
 
@@ -135,6 +140,7 @@ def generate_commit_feedback(
 
     validation_note = ""
     last_model_text = ""
+    rejected_message = None
     expected_files = snapshot.files
     fallback = fallback_message(snapshot, chunk_reviews)
 
@@ -150,8 +156,10 @@ def generate_commit_feedback(
         )
         last_model_text = raw.strip()
 
-        message, validation_note = validate_final_response(snapshot, raw, last_model_text, fallback)
+        message, validation_note, rejected_candidate = validate_final_response(snapshot, raw, last_model_text, fallback)
         if message is None:
+            if rejected_candidate is not None:
+                rejected_message = rejected_candidate
             continue
         return message
 
@@ -159,12 +167,14 @@ def generate_commit_feedback(
         subject=fallback.subject,
         model_text=last_model_text,
         used_fallback=True,
+        fallback_reason=validation_note,
         body=fallback.body,
         summary=fallback.summary,
         risks=fallback.risks,
         test_suggestions=fallback.test_suggestions,
         confidence="low",
         files_covered=expected_files,
+        rejected_message=rejected_message,
     )
 
 
@@ -230,7 +240,14 @@ def build_fast_prompt(snapshot: StagedSnapshot, rejected: list[str], validation_
 
 Return JSON only matching the provided schema.
 The files_covered field must include every staged file exactly as listed.
-The subject must cover every changed area, not just the first or most obvious file.
+
+For the subject, focus on the bigger picture: describe what this change
+accomplishes as a whole, not a line-by-line account of the diff.
+Write it as a Conventional Commits line: type(optional scope): description.
+Choose type from feat, fix, refactor, perf, docs, test, build, ci, chore based
+on the dominant intent. Use imperative mood, lowercase after the colon, no
+trailing period. The subject must cover every changed area, not just the first
+or most obvious file.
 Do not invent risks or tests. Use empty arrays when there is no concrete issue.
 
 Repository: {snapshot.repo}
@@ -256,24 +273,25 @@ def validate_final_response(
     raw: str,
     model_text: str,
     fallback: GeneratedMessage,
-) -> tuple[GeneratedMessage | None, str]:
+) -> tuple[GeneratedMessage | None, str, GeneratedMessage | None]:
     try:
         parsed = parse_json_object(raw)
     except RuntimeError as exc:
-        return None, f"Previous response was not valid JSON: {exc}"
+        return None, f"Previous response was not valid JSON: {exc}", None
 
     message = message_from_review(parsed, model_text)
     if not message.subject:
-        return None, "Previous response did not include a commit subject."
+        return None, "Previous response did not include a commit subject.", None
 
     missing_files = missing_covered_files(snapshot.files, message.files_covered)
     if missing_files:
-        return None, "Previous response did not cover these staged files: " + ", ".join(missing_files)
+        return None, "Previous response did not cover these staged files: " + ", ".join(missing_files), None
 
     if not subject_is_grounded(message.subject, snapshot.name_status, snapshot.patch, fallback.subject):
-        return None, f"Previous subject was not grounded in every staged change: {message.subject}"
+        note = f"Previous subject was not grounded in every staged change: {message.subject}"
+        return None, note, message
 
-    return message, ""
+    return message, "", None
 
 
 def build_review_chunks(snapshot: StagedSnapshot) -> list[ReviewChunk]:
@@ -388,6 +406,8 @@ def build_chunk_prompt(snapshot: StagedSnapshot, chunk: ReviewChunk) -> str:
     return f"""Review this staged diff chunk for commit feedback.
 
 Return JSON only matching the provided schema.
+In the summary, focus on the bigger picture: what this change accomplishes and
+why, not a line-by-line restatement of the diff.
 Do not invent facts. Only mention risks supported by this chunk.
 
 Repository: {snapshot.repo}
@@ -432,8 +452,15 @@ def build_reduce_prompt(
 
 Return JSON only matching the provided schema.
 The final files_covered field must include every staged file exactly as listed.
-The subject must cover every changed area, not just the first or most obvious file.
-Keep the subject concise but do not omit staged areas to make it shorter.
+
+For the subject, focus on the bigger picture: describe what this change
+accomplishes as a whole, not a line-by-line account of the diff.
+Write it as a Conventional Commits line: type(optional scope): description.
+Choose type from feat, fix, refactor, perf, docs, test, build, ci, chore based
+on the dominant intent. Use imperative mood, lowercase after the colon, no
+trailing period. The subject must cover every changed area, not just the first
+or most obvious file. Keep it concise but do not omit staged areas to make it
+shorter.
 
 Repository: {snapshot.repo}
 

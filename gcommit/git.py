@@ -49,6 +49,12 @@ def git_text(args: list[str], fallback: str = "") -> str:
     return result.stdout.strip()
 
 
+def create_branch(name: str) -> None:
+    # git switch -c preserves the staged index and worktree, so the staged
+    # changes carry over to the new branch ready to commit.
+    run_git(["switch", "-c", name], check=True)
+
+
 def has_staged_changes() -> bool:
     result = run_git(["diff", "--cached", "--quiet", "--no-ext-diff"])
     if result.returncode == 0:

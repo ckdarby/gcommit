@@ -263,6 +263,58 @@ class ReviewTests(unittest.TestCase):
 
         self.assertEqual(message.subject, "Update README")
         self.assertTrue(message.used_fallback)
+        self.assertIsNone(message.rejected_message)
+
+    def test_generate_commit_feedback_preserves_grounding_failure_for_override(self):
+        snapshot = StagedSnapshot(
+            repo="/repo",
+            name_status="M\tterraform/cloudops/cur.tf",
+            numstat="3\t2\tterraform/cloudops/cur.tf",
+            stat="1 file changed",
+            patch="\n".join(
+                [
+                    "diff --git a/terraform/cloudops/cur.tf b/terraform/cloudops/cur.tf",
+                    "+++ b/terraform/cloudops/cur.tf",
+                    "@@",
+                    "+INCLUDE_IAM_PRINCIPAL_DATA = true",
+                    "+INCLUDE_RESOURCES = true",
+                ]
+            ),
+        )
+
+        def fake_model(prompt, _model, _base_url, **kwargs):
+            schema = kwargs.get("schema", {})
+            required = schema.get("required", [])
+            if "commit_terms" in required:
+                return json.dumps(
+                    {
+                        "covered_files": prompt.split("Chunk files:\n", 1)[1].split("\n\n", 1)[0].splitlines(),
+                        "summary": "Reviewed CUR export settings.",
+                        "risks": [],
+                        "missing_tests": [],
+                        "commit_terms": ["cur", "exports"],
+                    }
+                )
+            return json.dumps(
+                {
+                    "subject": "Refactor `aws_bcmdataexports_export` resource",
+                    "body": "Describe the CUR export attribute changes.",
+                    "summary": "Updates CUR export settings.",
+                    "risks": [],
+                    "test_suggestions": [],
+                    "confidence": "high",
+                    "files_covered": ["terraform/cloudops/cur.tf"],
+                }
+            )
+
+        message = generate_commit_feedback(snapshot, "model", "url", [], fake_model)
+
+        self.assertEqual(message.subject, "Update cur")
+        self.assertTrue(message.used_fallback)
+        self.assertIn("not grounded", message.fallback_reason)
+        self.assertIsNotNone(message.rejected_message)
+        self.assertEqual(message.rejected_message.subject, "Refactor `aws_bcmdataexports_export` resource")
+        self.assertEqual(message.rejected_message.body, "Describe the CUR export attribute changes.")
 
     def test_missing_covered_files_normalizes_dot_prefixes(self):
         self.assertEqual(missing_covered_files(["README.md"], ["./README.md"]), [])

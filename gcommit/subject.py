@@ -12,12 +12,14 @@ class GeneratedMessage:
     subject: str
     model_text: str
     used_fallback: bool = False
+    fallback_reason: str = ""
     body: str = ""
     summary: str = ""
     risks: list[str] = field(default_factory=list)
     test_suggestions: list[str] = field(default_factory=list)
     confidence: str = "low"
     files_covered: list[str] = field(default_factory=list)
+    rejected_message: GeneratedMessage | None = None
 
 
 DEPENDENCY_FILES = {
@@ -47,6 +49,12 @@ CATEGORY_KEYWORDS = {
     "docs": {"doc", "docs", "documentation", "readme"},
     "tests": {"test", "tests"},
 }
+
+# Conventional Commits prefix: type(optional scope)!: at the start of a subject.
+CONVENTIONAL_PREFIX = re.compile(
+    r"^(?:build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(?:\([^)]*\))?!?:\s+",
+    re.I,
+)
 
 
 def readable_name(path: str) -> str:
@@ -146,7 +154,10 @@ def fallback_subject(name_status: str, patch: str) -> str:
 
 
 def subject_is_grounded(subject: str, name_status: str, patch: str, fallback: str) -> bool:
-    lowered = subject.lower()
+    # Strip a leading Conventional Commits prefix so the grounding checks run
+    # against the human-readable description, not the type/scope tag.
+    description = CONVENTIONAL_PREFIX.sub("", subject, count=1)
+    lowered = description.lower()
     statuses = {status[0] for status, _paths in parse_name_status(name_status)}
     paths = changed_paths(name_status)
 
@@ -164,7 +175,7 @@ def subject_is_grounded(subject: str, name_status: str, patch: str, fallback: st
     )
     if any(phrase in lowered for phrase in bad_phrases):
         return False
-    if "`" in subject or ":" in subject:
+    if "`" in description or ":" in description:
         return False
     if "new file" in lowered and "A" not in statuses:
         return False
@@ -207,7 +218,7 @@ def subject_is_grounded(subject: str, name_status: str, patch: str, fallback: st
         return False
 
     changed_subject_categories = set(changed_categories(paths))
-    mentioned_subject_categories = subject_categories(subject)
+    mentioned_subject_categories = subject_categories(description)
     if len(changed_subject_categories) > 1 and mentioned_subject_categories:
         if not changed_subject_categories.issubset(mentioned_subject_categories):
             return False
@@ -220,22 +231,28 @@ def build_prompt(change_packet: str, rejected: list[str]) -> str:
     if rejected:
         reject_block = "\nAvoid these rejected subjects:\n" + "\n".join(f"- {item}" for item in rejected)
 
-    return f"""Write the shortest useful Git commit subject for the staged changes.
+    return f"""Write a single Conventional Commits subject line for the staged changes.
+
+Focus on the bigger picture: describe the overall intent and outcome of the
+change, not a literal list of edited lines or files. Ask what this change
+accomplishes as a whole, then say that.
+
+Format:
+- Use the form: type(optional scope): description
+- Choose type from: feat, fix, refactor, perf, docs, test, build, ci, chore.
+  Use feat for new behavior, fix for bug fixes, refactor for restructuring with
+  no behavior change, docs for documentation, test for tests, chore for tooling
+  and maintenance.
+- Scope is optional; use it only when one clear area dominates (e.g. feat(auth):).
+- Write the description in imperative mood, lowercase first word, no period.
 
 Rules:
-- Return exactly one line.
-- No markdown, no quotes, no prefix.
-- Use imperative mood.
-- Start with a verb like Add, Fix, Update, Remove, Rename, Refactor, Document, Test.
-- Be concise, but include every staged area when multiple areas changed.
-- Keep it under 72 characters when that still covers all staged files.
-- Do not end with a period.
-- Summarize staged changes only.
-- Account for every staged file and do not summarize only one file when multiple areas changed.
-- Ignore the previous commit completely.
-- Do not say "initial commit".
-- Do not mention literal diff text unless it is the actual feature.
-- Do not say "new file" when "Add <thing>" is enough.
+- Return exactly one line. No markdown, no quotes.
+- Keep the whole line under 72 characters when that still covers the change.
+- Account for every staged area; do not summarize only one file when multiple
+  areas changed. Pick the type that fits the dominant intent.
+- Ignore the previous commit completely. Do not say "initial commit".
+- Do not quote literal diff text unless it is the actual feature.
 - File status is authoritative. Do not call a modified file new or added.
 - Never mention HEAD, branch, repository, repo, staged changes, or current commit.
 

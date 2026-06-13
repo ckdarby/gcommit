@@ -23,6 +23,7 @@ Commit options:
   --auto               Use deterministic messages when obvious, otherwise one model call.
   --fast               Always use one model call.
   --review             Use slower chunked review for deeper feedback.
+  --branch             Create a branch named from the generated subject before committing.
   --model PRESET|MODEL
                        Use tiny, small, medium, large, xlarge, huge, or an Ollama tag.
   --ollama-url URL     Override GCOMMIT_OLLAMA_URL.

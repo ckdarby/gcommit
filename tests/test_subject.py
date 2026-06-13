@@ -82,6 +82,17 @@ class SubjectTests(unittest.TestCase):
     def test_grounding_rejects_branch_or_repo_subjects(self):
         self.assertFalse(subject_is_grounded("Update repo", "M\tREADME.md", "README", "Update README"))
 
+    def test_grounding_accepts_conventional_commits_prefix(self):
+        name_status = "\n".join(["A\t.github/workflows/ci.yml", "M\tREADME.md"])
+
+        self.assertTrue(
+            subject_is_grounded("docs: update docs and CI", name_status, "README workflow", "Update docs and CI")
+        )
+        self.assertTrue(subject_is_grounded("feat(readme): document setup", "M\tREADME.md", "README setup", "Update README"))
+
+    def test_grounding_still_rejects_stray_mid_subject_colon(self):
+        self.assertFalse(subject_is_grounded("Update docs: extra detail", "M\tREADME.md", "README", "Update README"))
+
 
 if __name__ == "__main__":
     unittest.main()
